@@ -44,6 +44,6 @@ pesan error generik - token tahap-1 bukan sesi - cookie HttpOnly+SameSite=Strict
 Hanya untuk **pembelajaran**. Belum layak produksi (tanpa HTTPS, sesi di memori, tanpa CSRF token, tanpa kode pemulihan).
 Jangan memakai sandi atau data pribadi sungguhan.
 
-## Kelompok 5
+## Anggota Kelompok 5
 - Panji Arya Maulana (24082010201)
 - Ahmad Ghilman (24082010216)

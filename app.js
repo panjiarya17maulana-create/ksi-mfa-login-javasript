@@ -148,7 +148,7 @@ export function makeServer(svc, port = 8000) {
         let body = `<h1>Simulator Authenticator</h1><p class="sub">Khusus demo: pada sistem nyata kode ini muncul di
 <b>ponsel</b> pengguna, bukan di server.</p>
 <div class="code" id="totp-code" aria-live="polite">${view.code.slice(0, 3)} ${view.code.slice(3)}</div>
-<p class="sub">Berganti dalam <b id="totp-remaining">${view.remaining}</b> detik (pembaruan real time).</p>
+<p class="sub">Berganti dalam <b id="totp-remaining">${view.remaining}</b> detik.</p>
 <p class="small" id="totp-status" aria-live="polite"></p>
 <label>Rahasia Base32</label><div class="mono">${escapeHtml(view.secret)}</div>
 <label>URI otpauth</label><div class="mono">${escapeHtml(view.uri)}</div>`;
@@ -156,22 +156,35 @@ export function makeServer(svc, port = 8000) {
 const codeElement = document.getElementById("totp-code");
 const remainingElement = document.getElementById("totp-remaining");
 const statusElement = document.getElementById("totp-status");
+let remaining = Number(remainingElement.textContent);
+let currentCode = codeElement.textContent.replaceAll(" ", "");
 
-async function updateAuthenticator() {
+function tickCountdown() {
+  remaining -= 1;
+  if (remaining < 1) remaining = 30;
+  remainingElement.textContent = String(remaining);
+}
+
+async function syncAuthenticator() {
   try {
     const response = await fetch("/authenticator.json", { cache: "no-store" });
     if (!response.ok) throw new Error("HTTP " + response.status);
     const view = await response.json();
-    codeElement.textContent = view.code.slice(0, 3) + " " + view.code.slice(3);
-    remainingElement.textContent = String(view.remaining);
+    if (view.code !== currentCode) {
+      currentCode = view.code;
+      codeElement.textContent = view.code.slice(0, 3) + " " + view.code.slice(3);
+      remaining = view.remaining;
+      remainingElement.textContent = String(remaining);
+    }
     statusElement.textContent = "";
   } catch (error) {
     statusElement.textContent = "Gagal memperbarui kode. Periksa koneksi ke server.";
   }
 }
 
-updateAuthenticator();
-setInterval(updateAuthenticator, 1000);
+syncAuthenticator();
+setInterval(tickCountdown, 1000);
+setInterval(syncAuthenticator, 1000);
 </script>`;
         const doc = page("Authenticator", body + script, mfa);
         return sendHtml(res, 200, doc);

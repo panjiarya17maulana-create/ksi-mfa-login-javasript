@@ -80,9 +80,18 @@ test("authenticator updates in place every second", async (t) => {
   let res = await request(server, "GET", "/authenticator");
   assert.equal(res.status, 200);
   assert.doesNotMatch(res.body, /http-equiv="refresh"/);
+  assert.match(res.body, /src="\/authenticator\.js"/);
+  assert.match(res.body, /href="\/style\.css"/);
+  assert.doesNotMatch(res.body, /halaman menyegarkan otomatis/);
+
+  res = await request(server, "GET", "/authenticator.js");
+  assert.equal(res.status, 200);
   assert.match(res.body, /setInterval\(tickCountdown, 1000\)/);
   assert.match(res.body, /setInterval\(syncAuthenticator, 1000\)/);
-  assert.doesNotMatch(res.body, /halaman menyegarkan otomatis/);
+
+  res = await request(server, "GET", "/style.css");
+  assert.equal(res.status, 200);
+  assert.match(res.body, /\.code\{/);
 
   res = await request(server, "GET", "/authenticator.json");
   assert.equal(res.status, 200);

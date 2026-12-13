@@ -87,7 +87,7 @@ function securityHeaders(res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'");
 }
 
 function sendHtml(res, status, body, cookies = []) {
@@ -96,6 +96,15 @@ function sendHtml(res, status, body, cookies = []) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Content-Length", data.length);
   if (cookies.length) res.setHeader("Set-Cookie", cookies);
+  securityHeaders(res);
+  res.end(data);
+}
+
+function sendJson(res, status, value) {
+  const data = Buffer.from(JSON.stringify(value));
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Length", data.length);
   securityHeaders(res);
   res.end(data);
 }
@@ -138,12 +147,45 @@ export function makeServer(svc, port = 8000) {
         const view = svc.authenticatorView(DEMO_USER);
         let body = `<h1>Simulator Authenticator</h1><p class="sub">Khusus demo: pada sistem nyata kode ini muncul di
 <b>ponsel</b> pengguna, bukan di server.</p>
-<div class="code">${view.code.slice(0, 3)} ${view.code.slice(3)}</div>
-<p class="sub">Berganti dalam <b>${view.remaining}</b> detik (halaman menyegarkan otomatis).</p>
+<div class="code" id="totp-code" aria-live="polite">${view.code.slice(0, 3)} ${view.code.slice(3)}</div>
+<p class="sub">Berganti dalam <b id="totp-remaining">${view.remaining}</b> detik (pembaruan real time).</p>
+<p class="small" id="totp-status" aria-live="polite"></p>
 <label>Rahasia Base32</label><div class="mono">${escapeHtml(view.secret)}</div>
 <label>URI otpauth</label><div class="mono">${escapeHtml(view.uri)}</div>`;
-        const doc = page("Authenticator", body, mfa).replace("<head>", `<head><meta http-equiv="refresh" content="${view.remaining + 1}">`);
+        const script = `<script>
+const codeElement = document.getElementById("totp-code");
+const remainingElement = document.getElementById("totp-remaining");
+const statusElement = document.getElementById("totp-status");
+
+async function updateAuthenticator() {
+  try {
+    const response = await fetch("/authenticator.json", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const view = await response.json();
+    codeElement.textContent = view.code.slice(0, 3) + " " + view.code.slice(3);
+    remainingElement.textContent = String(view.remaining);
+    statusElement.textContent = "";
+  } catch (error) {
+    statusElement.textContent = "Gagal memperbarui kode. Periksa koneksi ke server.";
+  }
+}
+
+updateAuthenticator();
+setInterval(updateAuthenticator, 1000);
+</script>`;
+        const doc = page("Authenticator", body + script, mfa);
         return sendHtml(res, 200, doc);
+      }
+      if (path === "/authenticator.json") {
+        const ip = req.socket.remoteAddress;
+        if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)) {
+          return sendJson(res, 403, { error: "Ditolak" });
+        }
+        const view = svc.authenticatorView(DEMO_USER);
+        return sendJson(res, 200, {
+          code: view.code,
+          remaining: view.remaining,
+        });
       }
       return sendHtml(res, 404, page("404", "<h1>Tidak ditemukan</h1>", mfa));
     }

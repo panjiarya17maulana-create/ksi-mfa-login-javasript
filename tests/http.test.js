@@ -65,3 +65,27 @@ test("full MFA HTTP flow", async (t) => {
   assert.equal(res.status, 200);
   assert.match(res.body, /Login berhasil/);
 });
+
+test("authenticator updates in place every second", async (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "ksi-mfa-live-"));
+  const svc = new AuthService(path.join(temp, "data"), path.join(temp, "auth.log"), {
+    mfaEnabled: true,
+    iterations: 1000,
+  });
+  svc.ensureDemoUser();
+  const server = makeServer(svc, 0);
+  await new Promise(resolve => server.on("listening", resolve));
+  t.after(() => server.close());
+
+  let res = await request(server, "GET", "/authenticator");
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(res.body, /http-equiv="refresh"/);
+  assert.match(res.body, /setInterval\(updateAuthenticator, 1000\)/);
+
+  res = await request(server, "GET", "/authenticator.json");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers["content-type"], "application/json; charset=utf-8");
+  const view = JSON.parse(res.body);
+  assert.match(view.code, /^\d{6}$/);
+  assert.ok(view.remaining >= 1 && view.remaining <= 30);
+});
